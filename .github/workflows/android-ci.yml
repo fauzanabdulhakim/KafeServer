@@ -1,0 +1,71 @@
+name: Android CI
+
+on:
+  push:
+    branches: [ master, main ]
+  pull_request:
+    branches: [ master, main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Validate Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@v3
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Security Check - Verify Mock Firebase Config & Guard Against Credential Leakage
+        run: |
+          echo "Memverifikasi bahwa app/google-services.json hanya berisi proyek mock kafe-mock-app..."
+          python3 - <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          gs_path = Path("app/google-services.json")
+          if not gs_path.is_file():
+              print("ERROR: app/google-services.json tidak ditemukan!")
+              sys.exit(1)
+
+          data = json.loads(gs_path.read_text(encoding="utf-8"))
+          project_info = data.get("project_info", {})
+          project_id = project_info.get("project_id", "")
+          firebase_url = project_info.get("firebase_url", "")
+          storage_bucket = project_info.get("storage_bucket", "")
+
+          if project_id != "kafe-mock-app":
+              print(f"ERROR: project_id harus 'kafe-mock-app' (ditemukan: '{project_id}'). Jangan commit kredensial live!")
+              sys.exit(1)
+
+          if "kafe-mock-app" not in firebase_url or "kafe-mock-app" not in storage_bucket:
+              print("ERROR: firebase_url atau storage_bucket bukan konfigurasi mock kafe-mock-app!")
+              sys.exit(1)
+
+          for client in data.get("client", []):
+              for key_entry in client.get("api_key", []):
+                  api_key = key_entry.get("current_key", "")
+                  if "Mock" not in api_key and "mock" not in api_key:
+                      print("ERROR: Terdeteksi API key Firebase non-mock pada app/google-services.json!")
+                      sys.exit(1)
+
+          print("Pemeriksaan keamanan lolos: app/google-services.json terverifikasi menggunakan proyek mock kafe-mock-app.")
+          PY
+
+      - name: Run Unit Tests
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon --stacktrace

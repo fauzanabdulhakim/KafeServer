@@ -1,0 +1,34 @@
+rules_version = '2';
+
+// Aturan keamanan referensi Firebase Cloud Storage untuk aplikasi KafeServer.
+// Catatan produksi:
+// - Firebase Storage Rules tidak membaca node Realtime Database secara langsung.
+// - Sinkronkan status aktivasi staf dari `Server/{uid}/active === true` di RTDB ke
+//   Firebase Auth Custom Claim `staffActive = true` melalui Cloud Functions atau Admin SDK
+//   setiap kali admin mengaktifkan/menonaktifkan staf di Firebase Console.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Fungsi pembantu untuk memeriksa apakah pengguna adalah staf merchant yang aktif.
+    function isActiveStaff() {
+      return request.auth != null && request.auth.token.staffActive == true;
+    }
+
+    // Folder gambar kategori & menu makanan yang diunggah oleh staf merchant aktif.
+    match /images/{imageId} {
+      // Pengguna terautentikasi (staf KafeServer dan pelanggan Kafe) dapat membaca gambar menu.
+      allow read: if request.auth != null;
+
+      // Hanya staf merchant aktif yang diizinkan mengunggah/memperbarui gambar (maks 5 MB, tipe image/*).
+      allow write: if isActiveStaff()
+                   && request.resource != null
+                   && request.resource.size < 5 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+    }
+
+    // Tolak seluruh akses baca/tulis pada jalur lain secara bawaan.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

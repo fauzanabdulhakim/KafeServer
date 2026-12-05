@@ -1,0 +1,49 @@
+{
+  "rules": {
+    "Server": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('Server').child(auth.uid).child('active').val() === true)",
+        ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.child('uid').val() === auth.uid && newData.child('active').val() === false",
+        ".validate": "newData.hasChildren(['uid', 'name', 'phone', 'active']) && newData.child('active').isBoolean() && newData.child('active').val() === false"
+      }
+    },
+    "Category": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('Server').child(auth.uid).child('active').val() === true"
+    },
+    "MostPopular": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('Server').child(auth.uid).child('active').val() === true"
+    },
+    "BestDeals": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('Server').child(auth.uid).child('active').val() === true"
+    },
+    "Users": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('Server').child(auth.uid).child('active').val() === true)",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "Order": {
+      ".read": "auth != null && root.child('Server').child(auth.uid).child('active').val() === true",
+      ".indexOn": ["userId", "createDate", "orderStatus"],
+      "$orderId": {
+        ".read": "auth != null && (data.child('userId').val() === auth.uid || root.child('Server').child(auth.uid).child('active').val() === true)",
+        ".write": "auth != null && (root.child('Server').child(auth.uid).child('active').val() === true || (!data.exists() && newData.child('userId').val() === auth.uid) || (data.exists() && data.child('userId').val() === auth.uid && newData.child('orderStatus').val() === -1))"
+      }
+    },
+    "RequestRefund": {
+      ".read": "auth != null && root.child('Server').child(auth.uid).child('active').val() === true",
+      ".indexOn": ["requestDate", "status", "done"],
+      "$orderNumber": {
+        ".read": "auth != null && (root.child('Server').child(auth.uid).child('active').val() === true || root.child('Order').child($orderNumber).child('userId').val() === auth.uid)",
+        ".write": "auth != null && (root.child('Server').child(auth.uid).child('active').val() === true || (!data.exists() && root.child('Order').child($orderNumber).child('userId').val() === auth.uid && newData.child('status').val() === 'PENDING' && newData.child('done').val() === false))"
+      }
+    },
+    "$other": {
+      ".read": false,
+      ".write": false
+    }
+  }
+}
